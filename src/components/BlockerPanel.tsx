@@ -18,6 +18,7 @@ import {
   listRunningApps,
   type RunningAppInfo,
 } from "../utils/platform";
+import { useModalTransition } from "../utils/useModalTransition";
 
 interface BlockerPanelProps {
   open: boolean;
@@ -43,6 +44,7 @@ const MODE_OPTIONS: { value: BlockMode; label: string; hint: string }[] = [
 ];
 
 export function BlockerPanel({ open, onClose }: BlockerPanelProps) {
+  const { rendered, closing } = useModalTransition(open);
   const enabled = useBlockerStore((s) => s.enabled);
   const blockMode = useBlockerStore((s) => s.mode);
   const domains = useBlockerStore((s) => s.domains);
@@ -83,15 +85,15 @@ export function BlockerPanel({ open, onClose }: BlockerPanelProps) {
     }
   }, [open, desktop]);
 
-  if (!open) return null;
+  if (!rendered) return null;
 
   return (
     <div
-      className="animate-backdrop-in fixed inset-0 z-50 flex items-center justify-center bg-black/70 p-4 backdrop-blur-sm"
+      className={`${closing ? "animate-backdrop-out" : "animate-backdrop-in"} fixed inset-0 z-50 flex items-center justify-center bg-black/70 p-4 backdrop-blur-sm`}
       onClick={onClose}
     >
       <div
-        className="animate-modal-in flex max-h-[85vh] w-full max-w-lg flex-col overflow-hidden rounded-2xl border border-neutral-800 bg-neutral-950 shadow-2xl"
+        className={`${closing ? "animate-modal-out" : "animate-modal-in"} flex max-h-[85vh] w-full max-w-lg flex-col overflow-hidden rounded-2xl border bg-neutral-950 shadow-2xl`}
         onClick={(e) => e.stopPropagation()}
       >
         {/* Header */}

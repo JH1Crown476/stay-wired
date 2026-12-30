@@ -1,30 +1,110 @@
-import { Check, Clock, Palette, Settings, X } from "lucide-react";
+import { useState } from "react";
+import {
+  BellRing,
+  Check,
+  Clock,
+  Monitor,
+  Palette,
+  Settings,
+  X,
+} from "lucide-react";
 import { useSettingsStore } from "../store/settingsStore";
 import { useTimerStore } from "../store/timerStore";
+import { setTraySettings, type TraySettings } from "../utils/platform";
 import { THEME_PRESETS } from "../utils/themes";
+import { useModalTransition } from "../utils/useModalTransition";
 
 interface SettingsPanelProps {
   open: boolean;
   onClose: () => void;
 }
 
+interface ToggleRowProps {
+  label: string;
+  description: string;
+  checked: boolean;
+  onChange: (next: boolean) => void;
+}
+
+function ToggleRow({ label, description, checked, onChange }: ToggleRowProps) {
+  return (
+    <button
+      type="button"
+      role="switch"
+      aria-checked={checked}
+      onClick={() => onChange(!checked)}
+      className="flex w-full cursor-pointer items-center justify-between gap-3 rounded-xl border p-3 text-left transition-colors"
+      style={{
+        backgroundColor: "var(--sw-surface)",
+        borderColor: "var(--sw-border)",
+      }}
+    >
+      <div className="space-y-0.5">
+        <p className="text-xs font-medium" style={{ color: "var(--sw-text)" }}>
+          {label}
+        </p>
+        <p className="text-[11px]" style={{ color: "var(--sw-muted)" }}>
+          {description}
+        </p>
+      </div>
+      <span
+        className="relative inline-flex h-5 w-9 shrink-0 items-center rounded-full transition-colors duration-200"
+        style={{
+          backgroundColor: checked ? "var(--sw-focus)" : "var(--sw-border)",
+        }}
+      >
+        <span
+          className={`inline-block h-3.5 w-3.5 transform rounded-full transition-transform duration-200 ${
+            checked ? "translate-x-4.5" : "translate-x-1"
+          }`}
+          style={{ backgroundColor: "var(--sw-bg)" }}
+        />
+      </span>
+    </button>
+  );
+}
+
 export function SettingsPanel({ open, onClose }: SettingsPanelProps) {
+  const { rendered, closing } = useModalTransition(open);
   const themeId = useSettingsStore((s) => s.themeId);
   const setTheme = useSettingsStore((s) => s.setTheme);
 
   const durationsMin = useTimerStore((s) => s.durationsMin);
   const commitmentActive = useTimerStore((s) => s.commitmentActive);
-  const setDurations = useTimerStore((s) => s.setDurations);
+  const overtimeEnabled = useTimerStore((s) => s.overtimeEnabled);
+  const warningsEnabled = useTimerStore((s) => s.warningsEnabled);
+  const flowtimeBreakRatio = useTimerStore((s) => s.flowtimeBreakRatio);
+  const alwaysOnTop = useTimerStore((s) => s.alwaysOnTop);
+  const breakAlwaysOnTop = useTimerStore((s) => s.breakAlwaysOnTop);
 
-  if (!open) return null;
+  const setDurations = useTimerStore((s) => s.setDurations);
+  const setOvertimeEnabled = useTimerStore((s) => s.setOvertimeEnabled);
+  const setWarningsEnabled = useTimerStore((s) => s.setWarningsEnabled);
+  const setFlowtimeBreakRatio = useTimerStore((s) => s.setFlowtimeBreakRatio);
+  const setAlwaysOnTop = useTimerStore((s) => s.setAlwaysOnTop);
+  const setBreakAlwaysOnTop = useTimerStore((s) => s.setBreakAlwaysOnTop);
+
+  const [tray, setTray] = useState<TraySettings>({
+    minimizeToTray: true,
+    closeToTray: true,
+    showTrayProgress: true,
+  });
+
+  if (!rendered) return null;
+
+  const updateTray = (patch: Partial<TraySettings>) => {
+    const next = { ...tray, ...patch };
+    setTray(next);
+    void setTraySettings(next);
+  };
 
   return (
     <div
-      className="animate-backdrop-in fixed inset-0 z-50 flex items-center justify-center bg-black/70 p-4 backdrop-blur-sm"
+      className={`${closing ? "animate-backdrop-out" : "animate-backdrop-in"} fixed inset-0 z-50 flex items-center justify-center bg-black/70 p-4 backdrop-blur-sm`}
       onClick={onClose}
     >
       <div
-        className="animate-modal-in flex max-h-[85vh] w-full max-w-lg flex-col overflow-hidden rounded-2xl border shadow-2xl transition-colors duration-300"
+        className={`${closing ? "animate-modal-out" : "animate-modal-in"} flex max-h-[85vh] w-full max-w-lg flex-col overflow-hidden rounded-2xl border shadow-2xl transition-colors duration-300`}
         style={{
           backgroundColor: "var(--sw-bg)",
           borderColor: "var(--sw-border)",
@@ -198,6 +278,110 @@ export function SettingsPanel({ open, onClose }: SettingsPanelProps) {
                 </label>
               ))}
             </div>
+          </div>
+
+          {/* Timer Behavior */}
+          <div className="space-y-2.5">
+            <span
+              className="flex items-center gap-1.5 text-[11px] font-medium tracking-wider uppercase"
+              style={{ color: "var(--sw-muted)" }}
+            >
+              <BellRing className="h-3.5 w-3.5" />
+              Flow &amp; Alerts
+            </span>
+
+            <ToggleRow
+              label="Overtime Count-Up"
+              description="Continue counting (+MM:SS) after a session ends instead of auto-advancing."
+              checked={overtimeEnabled}
+              onChange={setOvertimeEnabled}
+            />
+
+            <ToggleRow
+              label="Pre-Break & Break-End Warnings"
+              description="Show a subtle warning toast 60s and 15s before a phase ends."
+              checked={warningsEnabled}
+              onChange={setWarningsEnabled}
+            />
+
+            <div
+              className="flex items-center justify-between gap-3 rounded-xl border p-3"
+              style={{
+                backgroundColor: "var(--sw-surface)",
+                borderColor: "var(--sw-border)",
+              }}
+            >
+              <div className="space-y-0.5">
+                <p className="text-xs font-medium">Flowtime Break Ratio</p>
+                <p className="text-[11px]" style={{ color: "var(--sw-muted)" }}>
+                  Earn 1m of break per N minutes of Flowtime focus
+                </p>
+              </div>
+              <input
+                type="number"
+                min={1}
+                max={20}
+                value={flowtimeBreakRatio}
+                onChange={(e) => {
+                  const val = Number(e.target.value);
+                  if (!Number.isNaN(val) && val >= 1) {
+                    setFlowtimeBreakRatio(val);
+                  }
+                }}
+                className="w-14 rounded-lg border px-2 py-1 text-center text-xs font-medium outline-none tabular-nums"
+                style={{
+                  backgroundColor: "var(--sw-bg)",
+                  borderColor: "var(--sw-border)",
+                  color: "var(--sw-text)",
+                }}
+              />
+            </div>
+          </div>
+
+          {/* Desktop Window & Tray */}
+          <div className="space-y-2.5">
+            <span
+              className="flex items-center gap-1.5 text-[11px] font-medium tracking-wider uppercase"
+              style={{ color: "var(--sw-muted)" }}
+            >
+              <Monitor className="h-3.5 w-3.5" />
+              Window &amp; Tray
+            </span>
+
+            <ToggleRow
+              label="Always on Top"
+              description="Keep Stay-Wired floating above other windows during focus."
+              checked={alwaysOnTop}
+              onChange={(v) => void setAlwaysOnTop(v)}
+            />
+
+            <ToggleRow
+              label="Always on Top During Breaks"
+              description="Keep the window pinned above others even while on break."
+              checked={breakAlwaysOnTop}
+              onChange={setBreakAlwaysOnTop}
+            />
+
+            <ToggleRow
+              label="Minimize to System Tray"
+              description="Hide to the tray instead of the taskbar when minimized."
+              checked={tray.minimizeToTray}
+              onChange={(v) => updateTray({ minimizeToTray: v })}
+            />
+
+            <ToggleRow
+              label="Close to System Tray"
+              description="Keep timer running in the tray when closing the window."
+              checked={tray.closeToTray}
+              onChange={(v) => updateTray({ closeToTray: v })}
+            />
+
+            <ToggleRow
+              label="Show Progress in Tray"
+              description="Update tray tooltip and icon with remaining time."
+              checked={tray.showTrayProgress}
+              onChange={(v) => updateTray({ showTrayProgress: v })}
+            />
           </div>
         </div>
       </div>

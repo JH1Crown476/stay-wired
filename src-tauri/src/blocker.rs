@@ -1,8 +1,8 @@
 use serde::{Deserialize, Serialize};
-use std::collections::HashSet;
+use std::collections::{HashMap, HashSet};
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::Arc;
-use sysinfo::{ProcessesToUpdate, System};
+use sysinfo::{Pid, ProcessesToUpdate, System};
 use tokio::io::{AsyncReadExt, AsyncWriteExt};
 use tokio::net::{TcpListener, TcpStream};
 use tokio::sync::{Mutex, RwLock};
@@ -45,6 +45,41 @@ pub struct RunningAppInfo {
     pub pid: u32,
 }
 
+#[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct AppTelemetryEntry {
+    pub name: String,
+    pub seconds: u64,
+    pub is_distracting: bool,
+}
+
+#[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct FocusTelemetrySnapshot {
+    pub enabled: bool,
+    pub allowed_seconds: u64,
+    pub distracting_seconds: u64,
+    pub total_seconds: u64,
+    pub efficiency_percent: f64,
+    pub active_app: Option<String>,
+    pub active_title: Option<String>,
+    pub current_is_distracting: bool,
+    pub top_apps: Vec<AppTelemetryEntry>,
+}
+
+struct TelemetryInner {
+    enabled: bool,
+    distracting_apps: Vec<String>,
+    distracting_keywords: Vec<String>,
+    allowed_seconds: u64,
+    distracting_seconds: u64,
+    active_app: Option<String>,
+    active_title: Option<String>,
+    current_is_distracting: bool,
+    per_app: HashMap<String, (u64, bool)>,
+    shutdown: Option<tokio::sync::oneshot::Sender<()>>,
+}
+
 struct InnerState {
     active: bool,
     proxy_port: Option<u16>,
@@ -61,6 +96,7 @@ pub struct BlockerState {
     blocked_attempts: Arc<AtomicU64>,
     killed_apps: Arc<AtomicU64>,
     is_active_flag: Arc<AtomicBool>,
+    telemetry: Arc<Mutex<TelemetryInner>>,
 }
 
 impl Default for BlockerState {
@@ -79,6 +115,18 @@ impl Default for BlockerState {
             blocked_attempts: Arc::new(AtomicU64::new(0)),
             killed_apps: Arc::new(AtomicU64::new(0)),
             is_active_flag: Arc::new(AtomicBool::new(false)),
+            telemetry: Arc::new(Mutex::new(TelemetryInner {
+                enabled: false,
+                distracting_apps: Vec::new(),
+                distracting_keywords: Vec::new(),
+                allowed_seconds: 0,
+                distracting_seconds: 0,
+                active_app: None,
+                active_title: None,
+                current_is_distracting: false,
+                per_app: HashMap::new(),
+                shutdown: None,
+            })),
         }
     }
 }
@@ -143,8 +191,33 @@ mod win_platform {
     use windows_sys::Win32::Networking::WinInet::{
         InternetSetOptionW, INTERNET_OPTION_REFRESH, INTERNET_OPTION_SETTINGS_CHANGED,
     };
+    use windows_sys::Win32::UI::WindowsAndMessaging::{
+        GetForegroundWindow, GetWindowTextW, GetWindowThreadProcessId,
+    };
     use winreg::enums::*;
     use winreg::RegKey;
+
+    pub fn get_foreground_pid_and_title() -> Option<(u32, String)> {
+        unsafe {
+            let hwnd = GetForegroundWindow();
+            if hwnd.is_null() {
+                return None;
+            }
+            let mut pid: u32 = 0;
+            GetWindowThreadProcessId(hwnd, &mut pid);
+            if pid == 0 {
+                return None;
+            }
+            let mut buf = [0u16; 256];
+            let len = GetWindowTextW(hwnd, buf.as_mut_ptr(), buf.len() as i32);
+            let title = if len > 0 {
+                String::from_utf16_lossy(&buf[..len as usize])
+            } else {
+                String::new()
+            };
+            Some((pid, title))
+        }
+    }
 
     const INTERNET_SETTINGS_PATH: &str =
         r"Software\Microsoft\Windows\CurrentVersion\Internet Settings";
@@ -303,6 +376,9 @@ mod win_platform {
         Ok(())
     }
     pub fn clear_hosts_block() {}
+    pub fn get_foreground_pid_and_title() -> Option<(u32, String)> {
+        None
+    }
 }
 
 pub fn cleanup_stale_state() {
@@ -648,4 +724,172 @@ pub fn list_running_apps() -> Vec<RunningAppInfo> {
 
     apps.sort_by(|a, b| a.name.to_lowercase().cmp(&b.name.to_lowercase()));
     apps
+}
+
+fn build_telemetry_snapshot(t: &TelemetryInner) -> FocusTelemetrySnapshot {
+    let total = t.allowed_seconds.saturating_add(t.distracting_seconds);
+    let efficiency_percent = if total == 0 {
+        100.0
+    } else {
+        ((t.allowed_seconds as f64 / total as f64) * 1000.0).round() / 10.0
+    };
+
+    let mut top_apps: Vec<AppTelemetryEntry> = t
+        .per_app
+        .iter()
+        .map(|(name, (seconds, is_distracting))| AppTelemetryEntry {
+            name: name.clone(),
+            seconds: *seconds,
+            is_distracting: *is_distracting,
+        })
+        .collect();
+    top_apps.sort_by(|a, b| b.seconds.cmp(&a.seconds).then_with(|| a.name.cmp(&b.name)));
+    top_apps.truncate(15);
+
+    FocusTelemetrySnapshot {
+        enabled: t.enabled,
+        allowed_seconds: t.allowed_seconds,
+        distracting_seconds: t.distracting_seconds,
+        total_seconds: total,
+        efficiency_percent,
+        active_app: t.active_app.clone(),
+        active_title: t.active_title.clone(),
+        current_is_distracting: t.current_is_distracting,
+        top_apps,
+    }
+}
+
+fn start_telemetry_monitor(
+    telemetry: Arc<Mutex<TelemetryInner>>,
+) -> tokio::sync::oneshot::Sender<()> {
+    let (tx, mut rx) = tokio::sync::oneshot::channel::<()>();
+
+    tauri::async_runtime::spawn(async move {
+        let mut sys = System::new();
+        let mut interval = tokio::time::interval(std::time::Duration::from_secs(1));
+        loop {
+            tokio::select! {
+                _ = &mut rx => break,
+                _ = interval.tick() => {
+                    let fg = win_platform::get_foreground_pid_and_title();
+                    let Some((pid_u32, title)) = fg else {
+                        continue;
+                    };
+
+                    let pid = Pid::from_u32(pid_u32);
+                    sys.refresh_processes(ProcessesToUpdate::Some(&[pid]), true);
+                    let proc_name = sys
+                        .process(pid)
+                        .map(|p| p.name().to_string_lossy().to_string())
+                        .unwrap_or_default();
+                    if proc_name.is_empty() {
+                        continue;
+                    }
+
+                    let proc_lower = proc_name.to_lowercase();
+                    let title_lower = title.to_lowercase();
+
+                    let mut guard = telemetry.lock().await;
+                    if !guard.enabled {
+                        continue;
+                    }
+
+                    // Ignore Stay-Wired itself when counting distraction
+                    let is_self = proc_lower == "stay-wired.exe" || proc_lower == "tauri-app.exe";
+                    let is_distracting = !is_self
+                        && (guard.distracting_apps.iter().any(|a| proc_lower == *a)
+                            || guard
+                                .distracting_keywords
+                                .iter()
+                                .any(|kw| !kw.is_empty() && title_lower.contains(kw)));
+
+                    if is_distracting {
+                        guard.distracting_seconds = guard.distracting_seconds.saturating_add(1);
+                    } else {
+                        guard.allowed_seconds = guard.allowed_seconds.saturating_add(1);
+                    }
+
+                    guard.active_app = Some(proc_name.clone());
+                    guard.active_title = if title.is_empty() { None } else { Some(title) };
+                    guard.current_is_distracting = is_distracting;
+
+                    let entry = guard.per_app.entry(proc_name).or_insert((0, is_distracting));
+                    entry.0 = entry.0.saturating_add(1);
+                    entry.1 = entry.1 || is_distracting;
+                }
+            }
+        }
+    });
+
+    tx
+}
+
+pub async fn stop_telemetry(state: &BlockerState) {
+    let mut guard = state.telemetry.lock().await;
+    guard.enabled = false;
+    if let Some(tx) = guard.shutdown.take() {
+        let _ = tx.send(());
+    }
+}
+
+#[tauri::command]
+pub async fn set_focus_telemetry(
+    enabled: bool,
+    distracting_apps: Vec<String>,
+    distracting_domains: Vec<String>,
+    state: tauri::State<'_, BlockerState>,
+) -> Result<FocusTelemetrySnapshot, String> {
+    let normalized_apps: Vec<String> = distracting_apps
+        .into_iter()
+        .map(|a| a.trim().to_lowercase())
+        .filter(|a| !a.is_empty() && !is_critical_system_process(a))
+        .collect();
+
+    let normalized_keywords: Vec<String> = distracting_domains
+        .into_iter()
+        .filter_map(|d| normalize_domain(&d))
+        .map(|d| d.split('.').next().unwrap_or(&d).to_string())
+        .filter(|k| k.len() >= 2)
+        .collect();
+
+    let mut guard = state.telemetry.lock().await;
+    guard.enabled = enabled;
+    guard.distracting_apps = normalized_apps;
+    guard.distracting_keywords = normalized_keywords;
+
+    if enabled && guard.shutdown.is_none() {
+        let tx = start_telemetry_monitor(Arc::clone(&state.telemetry));
+        guard.shutdown = Some(tx);
+    } else if !enabled {
+        if let Some(tx) = guard.shutdown.take() {
+            let _ = tx.send(());
+        }
+        guard.active_app = None;
+        guard.active_title = None;
+        guard.current_is_distracting = false;
+    }
+
+    Ok(build_telemetry_snapshot(&guard))
+}
+
+#[tauri::command]
+pub async fn get_focus_telemetry(
+    state: tauri::State<'_, BlockerState>,
+) -> Result<FocusTelemetrySnapshot, String> {
+    let guard = state.telemetry.lock().await;
+    Ok(build_telemetry_snapshot(&guard))
+}
+
+#[tauri::command]
+pub async fn reset_focus_telemetry(
+    state: tauri::State<'_, BlockerState>,
+) -> Result<(), String> {
+    let mut guard = state.telemetry.lock().await;
+    guard.allowed_seconds = 0;
+    guard.distracting_seconds = 0;
+    guard.active_app = None;
+    guard.active_title = None;
+    guard.current_is_distracting = false;
+    guard.per_app.clear();
+    Ok(())
 }

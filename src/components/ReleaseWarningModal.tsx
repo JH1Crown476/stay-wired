@@ -1,5 +1,6 @@
 import { AlertTriangle, LockOpen, ShieldAlert, X } from "lucide-react";
 import { useTimerStore } from "../store/timerStore";
+import { useModalTransition } from "../utils/useModalTransition";
 
 interface ReleaseWarningModalProps {
   open: boolean;
@@ -10,24 +11,25 @@ export function ReleaseWarningModal({
   open,
   onClose,
 }: ReleaseWarningModalProps) {
+  const { rendered, closing } = useModalTransition(open);
   const targetSessions = useTimerStore((s) => s.targetSessions);
   const completedInCommitment = useTimerStore((s) => s.completedInCommitment);
   const releaseCommitment = useTimerStore((s) => s.releaseCommitment);
 
-  if (!open) return null;
+  if (!rendered) return null;
 
   const remaining = Math.max(0, targetSessions - completedInCommitment);
 
   return (
     <div
-      className="animate-backdrop-in fixed inset-0 z-50 flex items-center justify-center bg-black/75 p-4 backdrop-blur-sm"
+      className={`${closing ? "animate-backdrop-out" : "animate-backdrop-in"} fixed inset-0 z-50 flex items-center justify-center bg-black/75 p-4 backdrop-blur-sm`}
       onClick={onClose}
     >
       <div
         role="alertdialog"
         aria-modal="true"
         aria-labelledby="release-warning-title"
-        className="animate-modal-in w-full max-w-md overflow-hidden rounded-2xl border border-red-500/30 bg-neutral-950 shadow-2xl"
+        className={`${closing ? "animate-modal-out" : "animate-modal-in"} w-full max-w-md overflow-hidden rounded-2xl border border-red-500/30 bg-neutral-950 shadow-2xl`}
         onClick={(e) => e.stopPropagation()}
       >
         <div className="flex items-center justify-between border-b border-red-500/20 bg-red-500/10 px-5 py-3.5">

@@ -129,6 +129,9 @@ export function applyThemeToDocument(theme: ThemePreset): void {
   if (typeof document === "undefined") return;
   const root = document.documentElement;
   root.style.colorScheme = theme.scheme;
+  root.style.setProperty("--sw-base-bg", theme.bg);
+  root.style.setProperty("--sw-base-surface", theme.surface);
+  root.style.setProperty("--sw-base-focus", theme.focus);
   root.style.setProperty("--sw-bg", theme.bg);
   root.style.setProperty("--sw-surface", theme.surface);
   root.style.setProperty("--sw-border", theme.border);

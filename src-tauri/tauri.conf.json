@@ -14,7 +14,11 @@
       {
         "title": "Stay-Wired",
         "width": 800,
-        "height": 600
+        "height": 640,
+        "minWidth": 420,
+        "minHeight": 580,
+        "maxWidth": 1100,
+        "maxHeight": 900
       }
     ],
     "security": {
