@@ -208,7 +208,7 @@ function App() {
 
   return (
     <main
-      className="relative flex h-screen flex-col justify-between overflow-hidden overscroll-none px-[clamp(1rem,3vw,2.5rem)] py-[clamp(0.875rem,2.5vh,1.75rem)] transition-colors duration-500 select-none"
+      className="safe-area-shell relative flex h-dvh flex-col justify-between overflow-hidden overscroll-none transition-colors duration-500 select-none touch-manipulation"
       style={{
         ...strategyThemeVars,
         backgroundColor: "var(--sw-bg)",
@@ -356,11 +356,11 @@ function App() {
         </div>
       </header>
 
-      <section className="relative z-10 my-auto flex flex-col items-center justify-center gap-[clamp(1.1rem,3vh,1.85rem)] py-4">
+      <section className="relative z-10 my-auto flex flex-col items-center justify-center py-2">
         {!commitmentActive ? (
           <div
             key="setup"
-            className="animate-fade-slide-up flex w-full justify-center"
+            className="animate-fade-slide-up landscape-setup-scroll flex w-full justify-center"
           >
             <CommitmentSetup
               onOpenBlocker={() => setBlockerOpen(true)}
@@ -370,42 +370,45 @@ function App() {
         ) : (
           <div
             key="timer"
-            className="animate-fade-slide-up flex flex-col items-center justify-center gap-[clamp(1.1rem,3vh,1.85rem)]"
+            className="animate-fade-slide-up landscape-timer-layout"
           >
-            {!zenMode && <ModeSelector />}
             <TimerDisplay />
-            <TimerControls />
 
             {!zenMode && (
-              <div className="flex flex-wrap items-center justify-center gap-2.5">
-                {blockerStatus?.active && (
-                  <span
-                    className="inline-flex items-center gap-1.5 rounded-full border px-3 py-1 text-[11px] transition-colors"
+              <div className="landscape-timer-side">
+                <ModeSelector />
+                <TimerControls />
+
+                <div className="flex flex-wrap items-center justify-center gap-2.5">
+                  {blockerStatus?.active && (
+                    <span
+                      className="inline-flex items-center gap-1.5 rounded-full border px-3 py-1 text-[11px] transition-colors"
+                      style={{
+                        backgroundColor:
+                          "color-mix(in srgb, var(--sw-focus) 12%, transparent)",
+                        borderColor:
+                          "color-mix(in srgb, var(--sw-focus) 30%, transparent)",
+                        color: "var(--sw-focus)",
+                      }}
+                    >
+                      <Lock className="h-3 w-3" />
+                      Blockage locked until released
+                    </span>
+                  )}
+                  <button
+                    type="button"
+                    onClick={() => setReleaseModalOpen(true)}
+                    className="inline-flex cursor-pointer items-center gap-1.5 rounded-full border px-3 py-1 text-[11px] transition-all duration-200 hover:border-red-500/40 hover:bg-red-500/10 hover:text-red-400 active:scale-95"
                     style={{
-                      backgroundColor:
-                        "color-mix(in srgb, var(--sw-focus) 12%, transparent)",
-                      borderColor:
-                        "color-mix(in srgb, var(--sw-focus) 30%, transparent)",
-                      color: "var(--sw-focus)",
+                      backgroundColor: "var(--sw-surface)",
+                      borderColor: "var(--sw-border)",
+                      color: "var(--sw-muted)",
                     }}
                   >
-                    <Lock className="h-3 w-3" />
-                    Blockage locked until released
-                  </span>
-                )}
-                <button
-                  type="button"
-                  onClick={() => setReleaseModalOpen(true)}
-                  className="inline-flex cursor-pointer items-center gap-1.5 rounded-full border px-3 py-1 text-[11px] transition-all duration-200 hover:border-red-500/40 hover:bg-red-500/10 hover:text-red-400 active:scale-95"
-                  style={{
-                    backgroundColor: "var(--sw-surface)",
-                    borderColor: "var(--sw-border)",
-                    color: "var(--sw-muted)",
-                  }}
-                >
-                  <LockOpen className="h-3 w-3" />
-                  Release Pomodoro
-                </button>
+                    <LockOpen className="h-3 w-3" />
+                    Release Pomodoro
+                  </button>
+                </div>
               </div>
             )}
           </div>

@@ -116,8 +116,8 @@ export function TimerDisplay() {
         </div>
       )}
 
-      {/* Breathing Ring — scales fluidly with viewport */}
-      <div className="relative flex h-[clamp(196px,42vmin,360px)] w-[clamp(196px,42vmin,360px)] items-center justify-center transition-[width,height] duration-300 ease-out">
+      {/* Breathing Ring — scales fluidly across desktop, portrait phone, and landscape phone */}
+      <div className="relative flex h-[clamp(168px,42vmin,340px)] w-[clamp(168px,42vmin,340px)] items-center justify-center transition-[width,height] duration-300 ease-out">
         <div
           aria-hidden="true"
           className={`pointer-events-none absolute inset-[4%] rounded-full border transition-all duration-700 ${

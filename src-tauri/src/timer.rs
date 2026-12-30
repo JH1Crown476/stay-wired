@@ -1,3 +1,4 @@
+#[cfg(desktop)]
 use crate::tray::{update_tray_icon_visual, TrayPhase};
 use serde::{Deserialize, Serialize};
 use std::sync::Arc;
@@ -15,6 +16,7 @@ pub enum TimerMode {
     LongBreak,
 }
 
+#[cfg(desktop)]
 impl TimerMode {
     fn to_tray_phase(self) -> TrayPhase {
         match self {
@@ -182,6 +184,10 @@ fn format_mm_ss(secs: u64) -> String {
     format!("{m:02}:{s:02}")
 }
 
+#[cfg(not(desktop))]
+fn sync_tray_from_tick(_app: &AppHandle, _tick: &RustTimerTickEvent, _duration_ms: u64) {}
+
+#[cfg(desktop)]
 fn sync_tray_from_tick(app: &AppHandle, tick: &RustTimerTickEvent, duration_ms: u64) {
     let (tray_phase, paused) = match tick.status {
         TimerStatus::Idle => (TrayPhase::Idle, false),

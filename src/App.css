@@ -238,6 +238,41 @@ body,
   animation: backdrop-out 0.2s ease-in both;
 }
 
+.safe-area-shell {
+  padding-top: max(env(safe-area-inset-top), clamp(0.75rem, 2.5vh, 1.5rem));
+  padding-bottom: max(env(safe-area-inset-bottom), clamp(0.75rem, 2.5vh, 1.5rem));
+  padding-left: max(env(safe-area-inset-left), clamp(0.875rem, 3vw, 2.5rem));
+  padding-right: max(env(safe-area-inset-right), clamp(0.875rem, 3vw, 2.5rem));
+}
+
+.landscape-timer-layout {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: clamp(1rem, 3vh, 1.75rem);
+}
+
+.landscape-timer-side {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: clamp(0.85rem, 2.2vh, 1.5rem);
+}
+
+@media (orientation: landscape) and (max-height: 540px) {
+  .landscape-timer-layout {
+    flex-direction: row;
+    gap: clamp(1.5rem, 5vw, 3.5rem);
+  }
+
+  .landscape-setup-scroll {
+    max-height: calc(100dvh - 5.5rem);
+    overflow-y: auto;
+    padding-right: 0.25rem;
+  }
+}
+
 /* Subtle dark scrollbar */
 ::-webkit-scrollbar {
   width: 6px;

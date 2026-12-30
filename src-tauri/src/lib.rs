@@ -1,5 +1,6 @@
 mod blocker;
 mod timer;
+#[cfg(desktop)]
 mod tray;
 
 use blocker::{
@@ -9,16 +10,61 @@ use blocker::{
 };
 use serde::Serialize;
 use std::sync::Mutex;
-use tauri::{AppHandle, LogicalSize, Manager, RunEvent, Size, WindowEvent};
+#[cfg(desktop)]
+use tauri::{LogicalSize, Size, WindowEvent};
+use tauri::{AppHandle, Manager, RunEvent};
 use tauri_plugin_notification::NotificationExt;
 use timer::{
     shutdown_timer, timer_get_state, timer_pause, timer_reset, timer_resume, timer_start,
     TimerState,
 };
+#[cfg(desktop)]
 use tray::{
     get_tray_settings, hide_main_window, quit_app, set_tray_settings, setup_tray,
     update_tray_progress, TrayState,
 };
+
+#[cfg(not(desktop))]
+#[derive(Debug, Clone, Serialize, serde::Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct TraySettings {
+    pub minimize_to_tray: bool,
+    pub close_to_tray: bool,
+    pub show_tray_progress: bool,
+}
+
+#[cfg(not(desktop))]
+#[tauri::command]
+fn get_tray_settings() -> TraySettings {
+    TraySettings {
+        minimize_to_tray: false,
+        close_to_tray: false,
+        show_tray_progress: false,
+    }
+}
+
+#[cfg(not(desktop))]
+#[tauri::command]
+fn set_tray_settings(settings: TraySettings) -> TraySettings {
+    settings
+}
+
+#[cfg(not(desktop))]
+#[tauri::command]
+fn update_tray_progress(
+    _mode: String,
+    _status: String,
+    _progress: f32,
+    _remaining_seconds: u64,
+    _color_hex: Option<String>,
+) {
+}
+
+#[cfg(not(desktop))]
+#[tauri::command]
+fn quit_app(app: AppHandle) {
+    app.exit(0);
+}
 
 #[derive(Debug, Clone, Serialize)]
 #[serde(rename_all = "camelCase")]
@@ -74,10 +120,11 @@ impl WindowConfigInner {
     }
 }
 
-fn apply_aot(app: &AppHandle, aot: bool) -> Result<(), String> {
-    if let Some(window) = app.get_webview_window("main") {
+fn apply_aot(_app: &AppHandle, _aot: bool) -> Result<(), String> {
+    #[cfg(desktop)]
+    if let Some(window) = _app.get_webview_window("main") {
         window
-            .set_always_on_top(aot)
+            .set_always_on_top(_aot)
             .map_err(|e| format!("Failed to set always-on-top: {e}"))?;
     }
     Ok(())
@@ -95,15 +142,16 @@ fn send_notification(title: String, body: String, app: AppHandle) -> Result<(), 
 
 #[tauri::command]
 fn save_window_geometry(
-    app: AppHandle,
-    state: tauri::State<'_, WindowConfigState>,
+    _app: AppHandle,
+    _state: tauri::State<'_, WindowConfigState>,
 ) -> Result<(), String> {
-    if let Some(window) = app.get_webview_window("main") {
+    #[cfg(desktop)]
+    if let Some(window) = _app.get_webview_window("main") {
         if let Ok(phys) = window.inner_size() {
             let scale = window.scale_factor().unwrap_or(1.0);
             let lw = phys.width as f64 / scale;
             let lh = phys.height as f64 / scale;
-            if let Ok(mut guard) = state.inner.lock() {
+            if let Ok(mut guard) = _state.inner.lock() {
                 if !guard.compact_mode {
                     guard.normal_size = Some((lw, lh));
                 }
@@ -186,45 +234,58 @@ fn set_compact_mode(
     app: AppHandle,
     state: tauri::State<'_, WindowConfigState>,
 ) -> Result<WindowConfigStatus, String> {
-    let window = app
-        .get_webview_window("main")
-        .ok_or_else(|| "Main window not found".to_string())?;
-
-    let (status, target_size, target_min_size) = {
-        let mut guard = state
+    #[cfg(not(desktop))]
+    {
+        let _ = (compact, width, height, app);
+        let guard = state
             .inner
             .lock()
             .map_err(|_| "WindowConfigState lock poisoned".to_string())?;
+        return Ok(guard.status());
+    }
 
-        if compact && !guard.compact_mode {
-            if let Ok(phys) = window.inner_size() {
-                let scale = window.scale_factor().unwrap_or(1.0);
-                let lw = (phys.width as f64 / scale).max(400.0);
-                let lh = (phys.height as f64 / scale).max(400.0);
-                guard.normal_size = Some((lw, lh));
+    #[cfg(desktop)]
+    {
+        let window = app
+            .get_webview_window("main")
+            .ok_or_else(|| "Main window not found".to_string())?;
+
+        let (status, target_size, target_min_size) = {
+            let mut guard = state
+                .inner
+                .lock()
+                .map_err(|_| "WindowConfigState lock poisoned".to_string())?;
+
+            if compact && !guard.compact_mode {
+                if let Ok(phys) = window.inner_size() {
+                    let scale = window.scale_factor().unwrap_or(1.0);
+                    let lw = (phys.width as f64 / scale).max(400.0);
+                    let lh = (phys.height as f64 / scale).max(400.0);
+                    guard.normal_size = Some((lw, lh));
+                }
+                guard.compact_mode = true;
+                let cw = width.unwrap_or(340.0).max(260.0);
+                let ch = height.unwrap_or(72.0).max(56.0);
+                (guard.status(), (cw, ch), (260.0, 56.0))
+            } else if !compact && guard.compact_mode {
+                guard.compact_mode = false;
+                let (nw, nh) = guard.normal_size.take().unwrap_or((800.0, 640.0));
+                (guard.status(), (nw, nh), (420.0, 580.0))
+            } else {
+                return Ok(guard.status());
             }
-            guard.compact_mode = true;
-            let cw = width.unwrap_or(340.0).max(260.0);
-            let ch = height.unwrap_or(72.0).max(56.0);
-            (guard.status(), (cw, ch), (260.0, 56.0))
-        } else if !compact && guard.compact_mode {
-            guard.compact_mode = false;
-            let (nw, nh) = guard.normal_size.take().unwrap_or((800.0, 640.0));
-            (guard.status(), (nw, nh), (420.0, 580.0))
-        } else {
-            return Ok(guard.status());
-        }
-    };
+        };
 
-    let _ = window.set_min_size(Some(Size::Logical(LogicalSize::new(
-        target_min_size.0,
-        target_min_size.1,
-    ))));
-    window
-        .set_size(Size::Logical(LogicalSize::new(target_size.0, target_size.1)))
-        .map_err(|e| format!("Failed to resize window: {e}"))?;
+        let _ = window.set_min_size(Some(Size::Logical(LogicalSize::new(
+            target_min_size.0,
+            target_min_size.1,
+        ))));
+        window
+            .set_size(Size::Logical(LogicalSize::new(target_size.0, target_size.1)))
+            .map_err(|e| format!("Failed to resize window: {e}"))?;
 
-    Ok(status)
+        Ok(status)
+    }
 }
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
@@ -232,40 +293,48 @@ pub fn run() {
     // Failsafe: restore proxy/hosts if a previous session exited unexpectedly
     cleanup_stale_state();
 
-    let app = tauri::Builder::default()
+    #[allow(unused_mut)]
+    let mut builder = tauri::Builder::default()
         .plugin(tauri_plugin_opener::init())
         .plugin(tauri_plugin_notification::init())
         .manage(BlockerState::default())
         .manage(TimerState::default())
-        .manage(TrayState::default())
-        .manage(WindowConfigState::default())
-        .setup(|app| {
-            setup_tray(app)?;
-            Ok(())
-        })
-        .on_window_event(|window, event| {
-            let app_handle = window.app_handle();
-            match event {
-                WindowEvent::CloseRequested { api, .. } => {
-                    if let Some(tray_state) = app_handle.try_state::<TrayState>() {
-                        if tray_state.should_close_to_tray() {
-                            api.prevent_close();
-                            hide_main_window(app_handle);
+        .manage(WindowConfigState::default());
+
+    #[cfg(desktop)]
+    {
+        builder = builder
+            .manage(TrayState::default())
+            .setup(|app| {
+                setup_tray(app)?;
+                Ok(())
+            })
+            .on_window_event(|window, event| {
+                let app_handle = window.app_handle();
+                match event {
+                    WindowEvent::CloseRequested { api, .. } => {
+                        if let Some(tray_state) = app_handle.try_state::<TrayState>() {
+                            if tray_state.should_close_to_tray() {
+                                api.prevent_close();
+                                hide_main_window(app_handle);
+                            }
                         }
                     }
-                }
-                WindowEvent::Resized(_) => {
-                    if let Some(tray_state) = app_handle.try_state::<TrayState>() {
-                        if tray_state.should_minimize_to_tray()
-                            && window.is_minimized().unwrap_or(false)
-                        {
-                            hide_main_window(app_handle);
+                    WindowEvent::Resized(_) => {
+                        if let Some(tray_state) = app_handle.try_state::<TrayState>() {
+                            if tray_state.should_minimize_to_tray()
+                                && window.is_minimized().unwrap_or(false)
+                            {
+                                hide_main_window(app_handle);
+                            }
                         }
                     }
+                    _ => {}
                 }
-                _ => {}
-            }
-        })
+            });
+    }
+
+    let app = builder
         .invoke_handler(tauri::generate_handler![
             // Blocker & Focus Telemetry (#12)
             set_blocking_state,
