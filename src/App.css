@@ -1,0 +1,166 @@
+@import "tailwindcss";
+
+:root {
+  color-scheme: dark;
+  --sw-bg: #0a0a0a;
+  --sw-surface: #171717;
+  --sw-border: #262626;
+  --sw-text: #fafafa;
+  --sw-muted: #737373;
+  --sw-focus: #fbbf24;
+  --sw-short: #34d399;
+  --sw-long: #38bdf8;
+}
+
+@keyframes fade-slide-up {
+  from {
+    opacity: 0;
+    transform: translateY(10px) scale(0.985);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+
+@keyframes modal-in {
+  from {
+    opacity: 0;
+    transform: translateY(12px) scale(0.96);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+
+@keyframes backdrop-in {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+
+@keyframes ambient-breathe {
+  0%,
+  100% {
+    transform: translate(-50%, -50%) scale(0.92);
+    opacity: 0.08;
+  }
+  50% {
+    transform: translate(-50%, -50%) scale(1.16);
+    opacity: 0.22;
+  }
+}
+
+@keyframes ambient-breathe-active {
+  0%,
+  100% {
+    transform: translate(-50%, -50%) scale(0.95);
+    opacity: 0.14;
+  }
+  50% {
+    transform: translate(-50%, -50%) scale(1.24);
+    opacity: 0.3;
+  }
+}
+
+.animate-ambient-breathe {
+  animation: ambient-breathe 7s ease-in-out infinite;
+}
+
+@keyframes wave-drift {
+  0% {
+    transform: translateX(0);
+  }
+  100% {
+    transform: translateX(-50%);
+  }
+}
+
+@keyframes ripple-expand {
+  0% {
+    transform: translate(-50%, -50%) scale(0.72);
+    opacity: 0.32;
+  }
+  100% {
+    transform: translate(-50%, -50%) scale(1.38);
+    opacity: 0;
+  }
+}
+
+@keyframes orb-float-a {
+  0%,
+  100% {
+    transform: translate(0, 0) scale(1);
+  }
+  50% {
+    transform: translate(28px, -24px) scale(1.12);
+  }
+}
+
+@keyframes orb-float-b {
+  0%,
+  100% {
+    transform: translate(0, 0) scale(1.05);
+  }
+  50% {
+    transform: translate(-26px, 20px) scale(0.92);
+  }
+}
+
+.animate-wave-slow {
+  animation: wave-drift 14s linear infinite;
+}
+
+.animate-wave-fast {
+  animation: wave-drift 9s linear infinite;
+}
+
+.animate-ripple-1 {
+  animation: ripple-expand 4s cubic-bezier(0.16, 1, 0.3, 1) infinite;
+}
+
+.animate-ripple-2 {
+  animation: ripple-expand 4s cubic-bezier(0.16, 1, 0.3, 1) 2s infinite;
+}
+
+.animate-orb-a {
+  animation: orb-float-a 9s ease-in-out infinite;
+}
+
+.animate-orb-b {
+  animation: orb-float-b 11s ease-in-out infinite;
+}
+
+.animate-fade-slide-up {
+  animation: fade-slide-up 0.35s cubic-bezier(0.16, 1, 0.3, 1) both;
+}
+
+.animate-modal-in {
+  animation: modal-in 0.28s cubic-bezier(0.16, 1, 0.3, 1) both;
+}
+
+.animate-backdrop-in {
+  animation: backdrop-in 0.2s ease-out both;
+}
+
+/* Subtle dark scrollbar */
+::-webkit-scrollbar {
+  width: 6px;
+}
+
+::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+::-webkit-scrollbar-thumb {
+  background: #262626;
+  border-radius: 9999px;
+}
+
+::-webkit-scrollbar-thumb:hover {
+  background: #404040;
+}
