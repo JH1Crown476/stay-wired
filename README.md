@@ -1,22 +1,32 @@
-# Stay-Wired
+<div align="center">
+  <img src="./public/logo.png" alt="Stay-Wired Logo" width="84" height="84" />
+  <h1>Stay-Wired</h1>
+  <p>A distraction-free Pomodoro, Flowtime, and Countdown focus timer for Windows and Linux—with built-in website &amp; app blocking.</p>
+</div>
 
-An open-source cross-platform desktop focus & Pomodoro timer built with Tauri v2, Vite, React, TypeScript, and Tailwind CSS, designed so the same frontend can also be deployed as a web app.
+## Screenshots
 
-## Features
+<p align="center">
+  <img src="./docs/screenshots/setup.png" alt="Goal Setup Screen" width="48%" />
+  <img src="./docs/screenshots/timer-active.png" alt="Active Focus Timer" width="48%" />
+</p>
+<p align="center">
+  <img src="./docs/screenshots/themes.png" alt="VS Code-style Color Themes" width="72%" />
+</p>
 
-- **Multiple Focus Strategies:** Switch between **Pomodoro** (configurable session presets and stepper), **Flowtime** (count-up timer with customizable earned break ratio), and **Countdown** modes.
-- **Authoritative Rust Timer Engine:** Precision backend timer state machine with overtime tracking (`+MM:SS`), pre-break and break-end warnings, and sleep/wake overrun handling.
-- **Tasks & Commitment Lock-In:** Create and manage tasks with estimated/completed Pomodoro pips, tags, and active task binding before starting a session.
-- **App & Website Blocker + Focus Telemetry:** Block distracting desktop apps and websites during focus sessions and track foreground app/window efficiency without terminating processes.
-- **Analytics & Data Export:** Inspect daily, weekly, and monthly focus totals, completion rates, hourly (`00:00–23:00`) and weekday bar charts, an 84-day activity heatmap, tag/task breakdowns, and focus telemetry—with CSV and JSON export.
-- **Desktop Shell & Window Controls:** Dynamic RGBA system tray progress ring, minimize/close-to-tray, Always-on-Top (including break-only Always-on-Top), Compact floating mini-mode, Zen mode (`Z`), and native desktop notifications.
+## What It Does
+
+- **Three Focus Modes:** Switch between **Pomodoro** (locked multi-session goals), **Flowtime** (count-up with earned break budgets), and **Countdown** (custom single-block timers).
+- **Locked Distraction Blocker (Windows):** Blocks distracting websites (via a local Rust proxy with no admin prompt required, or optional `hosts` file mode) and closes distracting apps/games while a commitment is active—lifting only when you finish or explicitly release the session.
+- **VS Code-Inspired Themes:** Instant live switching across 8 themes (*Obsidian Amber*, *Tokyo Night*, *Dracula*, *Catppuccin Mocha*, *Nord*, *Gruvbox Dark*, *Monokai Pro*, and *Clean Light*) with subtle strategy-reactive color shifts and ambient animations.
+- **Tasks & Analytics:** Queue tasks with Pomodoro estimates, track completed vs. abandoned sessions, inspect hourly/weekday charts and a 12-week activity heatmap, and export to CSV or JSON.
+- **Desktop Ergonomics:** Rust-rendered system tray progress ring, minimize/close-to-tray, compact floating mini-bar, Always-on-Top, Zen mode (`Z`), and native notifications.
 
 ## Tech Stack
 
 - **Desktop Shell:** Tauri v2 (Rust)
 - **Frontend:** React + TypeScript + Vite
-- **Styling:** Tailwind CSS v4 (`@tailwindcss/vite`)
-- **Icons:** Lucide React
+- **Styling:** Tailwind CSS v4
 - **State & Storage:** Zustand + Dexie (IndexedDB)
 
 ## Prerequisites
@@ -36,21 +46,12 @@ An open-source cross-platform desktop focus & Pomodoro timer built with Tauri v2
 
 ## Development
 
-Install dependencies:
-
 ```bash
 pnpm install
-```
-
-Run the desktop app in development mode:
-
-```bash
 pnpm tauri dev
 ```
 
 ## Building Releases (Windows & Linux)
-
-### Local Production Build
 
 Build the production installer/bundle for your current OS:
 
@@ -61,13 +62,7 @@ pnpm tauri build
 - **Windows:** Generates NSIS (`.exe`) and WiX (`.msi`) installers under `src-tauri/target/release/bundle/`.
 - **Linux:** Generates `.deb` and `.AppImage` bundles under `src-tauri/target/release/bundle/`.
 
-### Automated GitHub Actions Release
-
-The [`.github/workflows/release.yml`](./.github/workflows/release.yml) workflow builds **Windows** (`windows-latest`) and **Linux** (`ubuntu-22.04`) release artifacts using `pnpm`, Rust, and `tauri-apps/tauri-action@v0` and uploads them to a **draft** GitHub Release.
-
-Trigger a release by either:
-1. Pushing a version tag matching `v*` (for example, `git tag v0.1.0 && git push origin v0.1.0`), or
-2. Running the **Release** workflow manually via **Actions → Release → Run workflow** (`workflow_dispatch`).
+Pushing a version tag (`git tag v0.1.0 && git push origin v0.1.0`) or triggering **Actions → Release → Run workflow** builds both Windows and Linux packages via [`.github/workflows/release.yml`](./.github/workflows/release.yml).
 
 ## Code Signing (SignPath.io)
 
@@ -77,22 +72,16 @@ Free code signing for Windows installers is provided by [SignPath.io](https://ab
 
 - **Signing Scope:** Only official release artifacts built by GitHub Actions in [`.github/workflows/release.yml`](./.github/workflows/release.yml) from this repository are submitted for signing.
 - **Roles:** Repository maintainers act as Authors and Reviewers/Approvers within the SignPath.io project configuration.
-- **Privacy Policy:** Stay-Wired stores user tasks, sessions, and preferences locally on the user's device and does not transmit user data to external servers.
+- **Privacy Policy:** Stay-Wired stores tasks, sessions, and preferences locally on the user's device and never sends user data to external servers.
 
 ### SignPath.io GitHub Actions Setup
 
-The `sign-windows` job in [`.github/workflows/release.yml`](./.github/workflows/release.yml) runs automatically after `publish-tauri` when `vars.SIGNPATH_ORGANIZATION_ID` is configured (and is skipped otherwise).
+The `sign-windows` job in [`.github/workflows/release.yml`](./.github/workflows/release.yml) runs automatically after `publish-tauri` when `vars.SIGNPATH_ORGANIZATION_ID` is configured.
 
-1. Create an open-source project in [SignPath.io](https://about.signpath.io/) linked to this GitHub repository, with an artifact configuration matching Windows `.exe` / `.msi` installers and a release signing policy.
-2. In your GitHub repository **Settings → Secrets and variables → Actions**:
-   - **Variables:**
-     - `SIGNPATH_ORGANIZATION_ID` *(required to enable signing)* — your SignPath organization ID
-     - `SIGNPATH_PROJECT_SLUG` *(optional, defaults to `stay-wired`)*
-     - `SIGNPATH_SIGNING_POLICY_SLUG` *(optional, defaults to `release-signing`)*
-     - `SIGNPATH_ARTIFACT_CONFIGURATION_SLUG` *(optional, defaults to `windows-installers`)*
-   - **Secrets:**
-     - `SIGNPATH_API_TOKEN` — API token for a SignPath CI user with permission to submit signing requests
-3. Once configured, every release workflow run will submit the Windows `.exe` and `.msi` installers to SignPath.io and replace the draft release assets with the signed binaries.
+1. Create an open-source project in [SignPath.io](https://about.signpath.io/) linked to this GitHub repository.
+2. In your GitHub repository **Settings → Secrets and variables → Actions**, add:
+   - **Variables:** `SIGNPATH_ORGANIZATION_ID` (required), plus optional `SIGNPATH_PROJECT_SLUG`, `SIGNPATH_SIGNING_POLICY_SLUG`, `SIGNPATH_ARTIFACT_CONFIGURATION_SLUG`
+   - **Secret:** `SIGNPATH_API_TOKEN`
 
 ## License
 
